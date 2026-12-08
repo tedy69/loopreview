@@ -1,0 +1,8 @@
+{
+  "files": {
+    "includes": ["**", "!**/dist", "!**/node_modules", "!**/package-lock.json", "!tests/fixtures"]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "javascript": { "formatter": { "quoteStyle": "single", "semicolons": "always" } },
+  "linter": { "rules": { "preset": "recommended" } }
+}

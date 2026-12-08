@@ -1,0 +1,120 @@
+name: Publish
+on:
+  push:
+    tags: ["v*"]
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.23.4"
+          package-manager-cache: false
+      - run: node --input-type=commonjs -e 'if (process.env.GITHUB_REF_NAME !== "v" + require("./package.json").version) process.exit(1)'
+      - run: npm install --global npm@11.21.3 --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm audit --audit-level=high
+      - run: npm run lint && npm run typecheck && npm run build && npm test
+      - name: Pack and inspect
+        run: |
+          npm run pack:release -- "$RUNNER_TEMP/release"
+          npm run inspect:pack -- "$RUNNER_TEMP"/release/*.tgz
+          cd "$RUNNER_TEMP/release"
+          approved="$GITHUB_WORKSPACE/.github/release-checksums/$GITHUB_REF_NAME.sha512"
+          sha512sum --strict --check "$approved"
+          sha512sum -- *.tgz > SHA512SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: loopreview-release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.23.4"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: loopreview-release
+          path: ${{ runner.temp }}/release
+      - name: Install the verified publishing CLI
+        run: |
+          archive="$RUNNER_TEMP/npm-11.21.3.tgz"
+          curl --fail --silent --show-error --proto '=https' --max-time 60 --output "$archive" https://registry.npmjs.org/npm/-/npm-11.21.3.tgz
+          printf '%s  %s\n' 'e427fe8c4f9772d6e11ffce338ea970be8adcbb79e73f4e4938425dfcb5feb0fb586da76c183c7984e1cd51d44b370d8db6ec0735e3e48bae5609c2406271b4e' "$archive" | sha512sum --strict --check
+          npm install --global "$archive" --offline --ignore-scripts --no-audit --no-fund
+      - name: Publish the reviewed tarball
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          version="$(printf '%s' "$GITHUB_REF_NAME" | sed -En 's/^v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p')"
+          test -n "$version"
+          artifact="tedy69-loopreview-$version.tgz"
+          test -f "$artifact"
+          sha512sum --strict --check SHA512SUMS
+          npm publish "./$artifact" --provenance --access public --ignore-scripts --registry https://registry.npmjs.org
+  verify:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.23.4"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: loopreview-release
+          path: ${{ runner.temp }}/release
+      - name: Verify registry bytes and provenance metadata
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { readFileSync } from 'node:fs';
+          import { setTimeout } from 'node:timers/promises';
+          const name = '@tedy69/loopreview';
+          const tag = process.env.GITHUB_REF_NAME;
+          const version = tag.slice(1);
+          assert.match(version, /^\d+\.\d+\.\d+$/);
+          const digest = bytes => createHash('sha512').update(bytes).digest('hex');
+          const expected = digest(readFileSync('tedy69-loopreview-' + version + '.tgz'));
+          const registry = 'https://registry.npmjs.org';
+          async function get(url) {
+            for (let attempt = 0; attempt < 6; attempt++) {
+              const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10_000) });
+              if (response.ok) return response;
+              await setTimeout(4_000);
+            }
+            throw new Error('Expected registry evidence was unavailable.');
+          }
+          const meta = await (await get(registry + '/' + encodeURIComponent(name) + '/' + version)).json();
+          assert.equal(meta.dist.integrity, 'sha512-' + Buffer.from(expected, 'hex').toString('base64'));
+          const tarball = new URL(meta.dist.tarball);
+          assert.equal(tarball.origin, registry);
+          assert.equal(digest(await (await get(tarball)).bytes()), expected);
+          const url = new URL(meta.dist.attestations.url);
+          assert.equal(url.origin, registry);
+          const list = await (await get(url)).json();
+          const bundle = list.attestations.find(item => item.predicateType === 'https://slsa.dev/provenance/v1').bundle;
+          const statement = JSON.parse(Buffer.from(bundle.dsseEnvelope.payload, 'base64'));
+          assert.ok(statement.subject.some(item => item.digest.sha512 === expected));
+          const build = statement.predicate.buildDefinition;
+          assert.equal(build.externalParameters.workflow.repository, 'https://github.com/' + process.env.GITHUB_REPOSITORY);
+          assert.equal(build.externalParameters.workflow.path, '.github/workflows/release.yml');
+          assert.equal(build.externalParameters.workflow.ref, 'refs/tags/' + tag);
+          assert.ok(build.resolvedDependencies.some(item => item.digest?.gitCommit === process.env.GITHUB_SHA));
+          console.log(name + '@' + version + ' matches the reviewed artifact and workflow metadata.');
+          JS

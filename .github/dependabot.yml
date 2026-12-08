@@ -1,0 +1,11 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    ignore:
+      - dependency-name: openloops
+      - dependency-name: nanosaas
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }

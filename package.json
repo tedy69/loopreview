@@ -1,0 +1,94 @@
+{
+  "name": "@tedy69/loopreview",
+  "version": "0.1.0",
+  "description": "Evidence-backed repository and Git diff reviews using Openloops.",
+  "author": "Mochammad Tedy Fazrin",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tedy69/loopreview.git"
+  },
+  "homepage": "https://github.com/tedy69/loopreview#readme",
+  "bugs": {
+    "url": "https://github.com/tedy69/loopreview/issues"
+  },
+  "keywords": [
+    "openloops",
+    "code-review",
+    "git",
+    "typescript",
+    "cli"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "packageManager": "npm@11.21.3",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "loopreview": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "docs",
+    "LICENSE",
+    "README.md",
+    "SECURITY.md",
+    "CHANGELOG.md"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc && node scripts/bin-mode.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:smoke": "node --test tests/live.smoke.mjs",
+    "inspect:pack": "node scripts/inspect-pack.mjs",
+    "pack:release": "node scripts/pack-release.mjs",
+    "test:local-agent": "node --test tests/local-agent.mjs"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.7.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@types/jsonwebtoken": "9.0.10",
+    "bcryptjs": "3.0.3",
+    "commander": "15.1.0",
+    "croner": "11.0.1",
+    "ignore": "7.0.17",
+    "iso-data": "0.1.0",
+    "jsonwebtoken": "9.0.3",
+    "mongodb": "7.9.1",
+    "nanosaas": "0.15.0",
+    "openloops": "0.27.0",
+    "pino": "10.4.0",
+    "protobufjs": "7.6.6",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "22.19.0",
+    "typescript": "6.0.3"
+  },
+  "overrides": {
+    "@earendil-works/pi-ai": "1.7.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@types/jsonwebtoken": "9.0.10",
+    "bcryptjs": "3.0.3",
+    "croner": "11.0.1",
+    "iso-data": "0.1.0",
+    "jsonwebtoken": "9.0.3",
+    "mongodb": "7.9.1",
+    "pino": "10.4.0",
+    "protobufjs": "7.6.6"
+  }
+}
